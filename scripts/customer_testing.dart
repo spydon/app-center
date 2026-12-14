@@ -9,7 +9,8 @@ import 'dart:convert';
 import 'dart:io';
 
 const _appPackage = 'packages/app_center';
-const _melosConfigName = 'melos.yaml';
+// Melos reads its configuration from the `melos:` key of the root pubspec.
+const _melosConfigName = 'pubspec.yaml';
 const _manifestPath = 'customer_tests.json';
 const _evidenceDirectoryVariable = 'REGISTRY_EVIDENCE_DIR';
 final _dart = Platform.resolvedExecutable;
@@ -56,7 +57,9 @@ Future<bool> _prepare(Directory root) async {
   final melosPubGetOk = await _runPhase(
     label: 'melos-pub-get',
     executable: _dart,
-    arguments: const ['pub', 'get', '--enforce-lockfile'],
+    // The root pubspec resolves the whole pub workspace, whose lockfile was
+    // made with the pinned SDK, so the lockfile can't be enforced on main.
+    arguments: const ['pub', 'get'],
     workingDirectory: root,
   );
   if (!melosPubGetOk) {
@@ -111,7 +114,7 @@ Future<bool> _test(Directory root) async {
   return failures.isEmpty;
 }
 
-/// The workspace's temporarily relaxed `melos.yaml` contents.
+/// The workspace's temporarily relaxed Melos configuration.
 class _MelosWorkspaceConfig {
   const _MelosWorkspaceConfig({
     required this.configFile,
@@ -121,7 +124,7 @@ class _MelosWorkspaceConfig {
   final File configFile;
   final List<int> originalBytes;
 
-  /// Loads `melos.yaml` below [root].
+  /// Loads the root `pubspec.yaml` below [root].
   static _MelosWorkspaceConfig load(Directory root) {
     final configFile = File('${root.path}/$_melosConfigName');
     final originalBytes = configFile.readAsBytesSync();
@@ -133,7 +136,7 @@ class _MelosWorkspaceConfig {
   }
 
   /// Bootstraps with a temporarily relaxed lockfile setting and always restores
-  /// the original `melos.yaml` bytes, including when bootstrap fails to start.
+  /// the original `pubspec.yaml` bytes, including when bootstrap fails to start.
   Future<bool> bootstrap(_RunMelos runMelos) async {
     var bootstrapOk = false;
     try {
@@ -152,7 +155,8 @@ class _MelosWorkspaceConfig {
     return true;
   }
 
-  /// Temporarily disables lockfile enforcement so Melos can link local packages.
+  /// Temporarily disables lockfile enforcement so pub can resolve the workspace
+  /// with the Flutter main SDK.
   bool _updateMelosConfig() {
     final content = utf8.decode(originalBytes);
     final pattern = RegExp(
@@ -177,7 +181,7 @@ class _MelosWorkspaceConfig {
     return true;
   }
 
-  /// Restores the original `melos.yaml` contents.
+  /// Restores the original `pubspec.yaml` contents.
   void _restore() {
     configFile.writeAsBytesSync(originalBytes, flush: true);
   }
